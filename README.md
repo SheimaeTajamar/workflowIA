@@ -1,35 +1,85 @@
 # 🧠 Enjambre de Consultoría IA
 
-Este proyecto implementa un sistema multi-agente (enjambre) diseñado para responder consultas técnicas, matemáticas y de investigación. Utiliza un modelo de lenguaje grande (LLM) alojado en Azure OpenAI para orquestar la toma de decisiones y ejecutar herramientas específicas.
+Asistente multiagente en el que un **router basado en LLM** analiza cada consulta y la deriva al agente especialista adecuado, cada uno con sus propias herramientas.
 
-La arquitectura se basa en un patrón de enrutamiento semántico: un "Director de Operaciones" analiza la consulta del usuario y delega la tarea al agente especialista más capacitado (Investigador o Analista).
+**Python · LangChain · Streamlit · Ollama · Azure OpenAI (versión original)**
 
-## 🏗️ Arquitectura y Flujo
+![Interfaz del Enjambre de Consultoría IA respondiendo qué es un Transformer](docs/demo.png)
+## 🎯 Qué problema resuelve
 
-1.  **Interfaz de Usuario:** Construida con [Streamlit](https://streamlit.io/), proporciona un entorno web limpio y minimalista.
-2.  **Enrutador (Router AI):** Un modelo clasificador estricto que determina la intención del usuario (Cálculo o Investigación) basándose en *Natural Language Processing (NLP)*.
-3.  **Agentes Especializados:**
-    * **Investigador Senior:** Conectado a la API de Wikipedia para recuperar información factual y estructurada.
-    * **Analista de Datos:** Equipado con un motor de cálculo local (`numexpr`) para resolver ecuaciones matemáticas complejas sin gastar tokens extra en el LLM.
-4.  **Ejecución de Herramientas (*Tool Calling*):** Se utiliza el decorador `@tool` nativo de LangChain para asegurar que los datos estructurados enviados por Azure OpenAI (JSON) se interpreten correctamente, evitando errores de validación y fallos de formato.
+No todas las preguntas se resuelven igual. Un LLM puede fallar en cálculos o inventar datos. Este proyecto separa responsabilidades para apoyar cada respuesta en una herramienta adecuada:
 
-## 🚀 Instalación y Configuración
+| Agente | Cuándo actúa | Herramienta |
+|---|---|---|
+| 🔎 Investigador Senior | Conceptos, definiciones e historia | Wikipedia en español |
+| 🧮 Analista de Datos | Operaciones y cálculos | `numexpr` |
+| 👋 Recepción | Saludos sencillos | Regla en Python, sin llamar al modelo |
 
-Sigue estos pasos para desplegar el proyecto en tu entorno local.
+## 🏗️ Arquitectura
 
-### 1. Clonar el repositorio
-```bash
-git clone [https://github.com/SheimaeTajamar/workflowIA.git](https://github.com/SheimaeTajamar/workflowIA.git)
+```mermaid
+flowchart LR
+    U[Usuario] --> UI[Streamlit]
+    UI --> R{Router}
+    R -->|saludo| S[Respuesta fija]
+    R -->|calculo| A[Analista de Datos]
+    R -->|investigacion| I[Investigador Senior]
+    A --> N[(numexpr)]
+    I --> W[(Wikipedia)]
+```
+
+## 💡 Decisiones de diseño
+
+- **Router con temperatura 0** para clasificar de la forma más estable posible.
+- **Saludos resueltos sin LLM**, para evitar llamadas y búsquedas innecesarias.
+- **Cálculo delegado a una librería**, en lugar de confiar en la aritmética del modelo.
+- **Proveedor del modelo aislado** en `azure_config.py`: pasar de Azure OpenAI a Ollama no requirió cambiar los agentes.
+
+## 🚀 Ejecución en local
+
+Requisitos: Python 3.12, [Ollama](https://ollama.com) y conexión a internet para Wikipedia.
+
+```powershell
+git clone https://github.com/SheimaeTajamar/workflowIA.git
 cd workflowIA
 python -m venv venv
-Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser # Solo si hay problemas de permisos
 .\venv\Scripts\Activate.ps1
-
-
-pip install streamlit langchain langchain-openai langchain-classic langchain-community wikipedia numexpr
-
-$env:AZURE_OPENAI_API_KEY="TU_API_KEY_AQUI"
-$env:AZURE_OPENAI_ENDPOINT="[https://modelon8n.openai.azure.com/](https://modelon8n.openai.azure.com/)"
-$env:AZURE_OPENAI_API_VERSION="2025-01-01-preview"
-
+pip install -r requirements.txt
+ollama pull llama3.2
 streamlit run app.py
+```
+
+La aplicación se abre en `http://localhost:8501`.
+
+## 💬 Ejemplos
+
+- `¿Qué es un Transformer?` → Investigador Senior
+- `¿Cuánto es la raíz cuadrada de 144 por 5?` → Analista de Datos
+- `Hola` → saludo, sin consultar al modelo
+
+## 📁 Estructura
+
+```
+app.py             Interfaz y orquestación
+enrutador.py       Clasificación de la intención
+agentes.py         Agentes especializados
+herramientas.py    Wikipedia y calculadora
+azure_config.py    Configuración del modelo (el nombre viene de la versión en Azure)
+```
+
+## ⚠️ Limitaciones
+
+- El modelo local es pequeño y puede equivocarse o elegir mal la herramienta.
+- Cada consulta es independiente: no hay memoria de conversación.
+- La información depende de lo que devuelva Wikipedia.
+
+## 🔭 Próximos pasos
+
+- [ ] Memoria de conversación
+- [ ] Mostrar las fuentes consultadas
+- [ ] Pruebas automáticas del router
+- [ ] Agente RAG sobre documentos propios
+
+## 👩‍💻 Autora
+
+**Chaima El Moussaoui** · [LinkedIn](https://www.linkedin.com/in/chaima-el-moussaoui/)
