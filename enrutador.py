@@ -1,19 +1,35 @@
 # enrutador.py
+import unicodedata
+
 from azure_config import obtener_modelo_azure
 from langchain_core.prompts import ChatPromptTemplate
 
+SALUDOS = {"hola", "buenas", "buenos dias", "buenas tardes", "buenas noches", "hey", "hello"}
+
+PROMPT_ROUTER = ChatPromptTemplate.from_messages([
+    ("system",
+     "You are a strict intent classifier. Never answer the user's query. "
+     "Output exactly one word, with no punctuation or explanation:\n"
+     "- calculo: math operations, calculations or numerical logic.\n"
+     "- investigacion: facts, definitions, history, theory or general knowledge."),
+    ("human", "{consulta}"),
+])
+
+
+def normalizar(texto: str) -> str:
+    """Pasa a minúsculas y quita acentos y signos de los extremos."""
+    texto = unicodedata.normalize("NFD", texto.lower())
+    texto = "".join(c for c in texto if unicodedata.category(c) != "Mn")
+    return texto.strip(" \n\t!¡?¿.,")
+
+
 def clasificar_intencion(consulta: str) -> str:
-    """
-    Analiza el prompt del usuario y decide el flujo a seguir.
-    """
-    llm_router = obtener_modelo_azure(temperatura=0.0)
-    
-    prompt_router = ChatPromptTemplate.from_messages([
-        ("system", "You are a strict NLP intent classification pipeline. Your ONLY function is to analyze the user's input and route it to the correct downstream agent. CRITICAL GUARDRAILS: 1. You must NEVER answer the user's query, solve equations, or provide conversational text. 2. You must output exactly ONE word from the allowed categories below. Do not include punctuation, markdown, or explanations. ALLOWED CATEGORIES: - If the user's input contains mathematical operations, requests for calculations, numerical logic, or data counting, output exactly: calculo - If the user's input asks for factual information, definitions, historical events, theory, or general knowledge, output exactly: investigacion"),
-        ("human", "{consulta}")
-    ])
-    
-    cadena_clasificacion = prompt_router | llm_router
-    respuesta = cadena_clasificacion.invoke({"consulta": consulta})
-    
-    return respuesta.content.strip().lower()
+    """Devuelve 'saludo', 'calculo' o 'investigacion'."""
+    # Los saludos se detectan sin llamar al modelo
+    if normalizar(consulta) in SALUDOS:
+        return "saludo"
+
+    cadena = PROMPT_ROUTER | obtener_modelo_azure(temperatura=0.0)
+    respuesta = normalizar(cadena.invoke({"consulta": consulta}).content)
+
+    return "calculo" if "calculo" in respuesta else "investigacion"
